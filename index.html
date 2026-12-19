@@ -1,35 +1,467 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Combined Chinese Learning Tool</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chinese Learning</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f5f7fb;
+      color: #222;
+    }
+
+    header {
+      background: #2457c5;
+      color: white;
+      padding: 24px;
+      text-align: center;
+    }
+
+    main {
+      max-width: 850px;
+      margin: 30px auto;
+      padding: 0 20px;
+    }
+
+    .page {
+      display: none;
+      background: white;
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+    }
+
+    .page.active {
+      display: block;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 18px;
+      margin: 6px;
+      font-size: 16px;
+      cursor: pointer;
+      background: #2457c5;
+      color: white;
+    }
+
+    button.secondary {
+      background: #64748b;
+    }
+
+    button.success {
+      background: #16a34a;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .card {
+      min-height: 280px;
+      border: 2px solid #dbeafe;
+      border-radius: 16px;
+      padding: 30px;
+      text-align: center;
+      cursor: pointer;
+      perspective: 1000px;
+    }
+
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 220px;
+      transition: transform 0.6s;
+      transform-style: preserve-3d;
+    }
+
+    .card.flipped .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .card-front,
+    .card-back {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+    }
+
+    .big {
+      font-size: 42px;
+      font-weight: bold;
+      margin: 12px 0;
+    }
+
+    .pinyin {
+      font-size: 22px;
+      color: #2457c5;
+      margin-bottom: 10px;
+    }
+
+    #feedback {
+      min-height: 28px;
+      margin-top: 16px;
+      font-weight: bold;
+      text-align: center;
+    }
+
+    .hint {
+      color: #64748b;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .word {
+      color: #2457c5;
+      cursor: pointer;
+      border-bottom: 1px dashed #2457c5;
+    }
+
+    #glossBox {
+      margin-top: 20px;
+      padding: 16px;
+      background: #f1f5f9;
+      border-radius: 10px;
+      min-height: 55px;
+    }
+
+    nav {
+      text-align: center;
+      margin-top: 20px;
+    }
+  </style>
 </head>
+
 <body>
-    <div class="main-container">
-        <!-- Flip Card + Speak Button Section -->
-        <div class="card-section">
-            <div class="card-container">
-                <div class="flip-card" id="flipCard">
-                    <div class="card-front">
-                        Hello
-                    </div>
-                    <div class="card-back">
-                        你好
-                    </div>
-                </div>
-            </div>
-            <button id="speakBtn">Speak</button>
-        </div>
+  <header>
+    <h1>Chinese Learning</h1>
+    <p>Learn Chinese step by step</p>
+  </header>
 
-        <!-- Click-to-Gloss Passage Section -->
-        <div class="gloss-section">
-            <div class="text-block" id="textBlock"></div>
-            <div class="gloss-panel" id="glossPanel">Click a word to see its meaning</div>
-        </div>
-    </div>
+  <main>
+    <!-- HOME -->
+    <section id="home" class="page active">
+      <h2>Welcome!</h2>
+      <p>Choose an activity.</p>
+      <button onclick="showPage('flashcard')">Flashcard</button>
+      <button onclick="showPage('read')">Read & Gloss</button>
+    </section>
 
-    <script src="script.js"></script>
+    <!-- FLASHCARD -->
+    <section id="flashcard" class="page">
+      <h2>Flashcard</h2>
+      <p id="cardProgress">Card 1 of 4</p>
+
+      <div class="card" id="flashcardBox" onclick="flipCard()">
+        <div class="card-inner">
+          <div class="card-front">
+            <div class="hint">Tap to flip</div>
+            <div class="big" id="englishText">Hello</div>
+          </div>
+          <div class="card-back">
+            <div class="big" id="chineseText">你好</div>
+            <div class="pinyin" id="pinyinText">nǐ hǎo</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="feedback"></div>
+
+      <nav>
+        <button class="secondary" onclick="speakEnglish()">🔊 Speak English</button>
+        <button class="secondary" onclick="speakChinese(currentCard.word)">🔊 说中文</button>
+        <button class="success" id="recordBtn" onclick="startRecording()">🎙 Speak & Check</button>
+        <button class="secondary" onclick="playRecording()">▶ Play back</button>
+      </nav>
+
+      <p class="hint">
+        Speak & Check starts recording and Chinese recognition together.
+        It may take several tries before the browser recognises your pronunciation.
+      </p>
+
+      <nav>
+        <button class="secondary" onclick="previousCard()">← Previous card</button>
+        <button onclick="nextCardManual()">Next card →</button>
+        <button class="secondary" onclick="showPage('home')">Back to Home</button>
+      </nav>
+
+      <audio id="recordingPlayer">
+    </section>
+
+    <!-- READ & GLOSS -->
+    <section id="read" class="page">
+      <h2>Read & Gloss</h2>
+      <p>Tap a blue word to see its meaning. Tap the same word again to close it.</p>
+
+      <p id="readingText" style="font-size:24px; line-height:2;"></p>
+      <div id="glossBox">Meaning will appear here.</div>
+
+      <nav>
+        <button class="secondary" onclick="speakChinese(readingSentence)">🔊 Read this sentence</button>
+        <button class="secondary" onclick="showPage('home')">Back to Home</button>
+      </nav>
+    </section>
+  </main>
+
+  <script>
+    const flashcards = [
+      { word: "你好", pinyin: "nǐ hǎo", english: "Hello" },
+      { word: "谢谢", pinyin: "xiè xie", english: "Thank you" },
+      { word: "再见", pinyin: "zài jiàn", english: "Goodbye" },
+      { word: "对不起", pinyin: "duì bu qǐ", english: "Sorry" }
+    ];
+
+    let currentIndex = 0;
+    let currentCard = flashcards[0];
+    let canAdvance = false;
+    let mediaRecorder;
+    let recordedChunks = [];
+    let recognition;
+    let isRecording = false;
+
+    const readingSentence = "你好，谢谢你。";
+    const glossDictionary = {
+      "你好": "Hello",
+      "谢谢": "Thank you",
+      "你": "you",
+      "，": "",
+      "。": ""
+    };
+
+    function showPage(pageId) {
+      document.querySelectorAll(".page").forEach(page => {
+        page.classList.remove("active");
+      });
+      document.getElementById(pageId).classList.add("active");
+    }
+
+    function flipCard() {
+      document.getElementById("flashcardBox").classList.toggle("flipped");
+    }
+
+    function loadCard() {
+      currentCard = flashcards[currentIndex];
+
+      document.getElementById("englishText").textContent = currentCard.english;
+      document.getElementById("chineseText").textContent = currentCard.word;
+      document.getElementById("pinyinText").textContent = currentCard.pinyin;
+      document.getElementById("cardProgress").textContent =
+        `Card ${currentIndex + 1} of ${flashcards.length}`;
+
+      document.getElementById("feedback").textContent = "";
+      document.getElementById("flashcardBox").classList.remove("flipped");
+      canAdvance = false;
+      isRecording = false;
+      document.getElementById("recordBtn").textContent = "🎙 Speak & Check";
+    }
+
+    function nextCardManual() {
+      currentIndex = (currentIndex + 1) % flashcards.length;
+      loadCard();
+    }
+
+    function previousCard() {
+      currentIndex = (currentIndex - 1 + flashcards.length) % flashcards.length;
+      loadCard();
+    }
+
+    function autoNextCard() {
+      if (!canAdvance) return;
+      setTimeout(() => {
+        currentIndex = (currentIndex + 1) % flashcards.length;
+        loadCard();
+      }, 1500);
+    }
+
+    function speakChinese(text) {
+      if (!("speechSynthesis" in window)) {
+        alert("Your browser does not support speech.");
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "zh-CN";
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function speakEnglish() {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(currentCard.english);
+      utterance.lang = "en-US";
+      window.speechSynthesis.speak(utterance);
+    }
+
+    async function startRecording() {
+      if (isRecording) {
+        stopRecording();
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recordedChunks = [];
+
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+
+        mediaRecorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
+
+        mediaRecorder.ondataavailable = event => {
+          if (event.data.size > 0) recordedChunks.push(event.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, {
+            type: mediaRecorder.mimeType || "audio/webm"
+          });
+
+          const url = URL.createObjectURL(blob);
+          document.getElementById("recordingPlayer").src = url;
+          stream.getTracks().forEach(track => track.stop());
+        };
+
+        mediaRecorder.start();
+        isRecording = true;
+        document.getElementById("recordBtn").textContent = "⏹ Stop & Check";
+        document.getElementById("feedback").textContent =
+          "Listening... say: " + currentCard.word;
+
+        startRecognition();
+      } catch (error) {
+        document.getElementById("feedback").textContent =
+          "Microphone access was blocked. Please allow the microphone and try again.";
+      }
+    }
+
+    function startRecognition() {
+      const SpeechRecognition =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      if (!SpeechRecognition) {
+        document.getElementById("feedback").textContent =
+          "This browser cannot check Chinese speech automatically. Try Chrome or Edge.";
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.lang = "zh-CN";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 3;
+
+      recognition.onresult = event => {
+        const spoken = event.results[0][0].transcript
+          .replace(/\s/g, "")
+          .trim();
+
+        if (spoken.includes(currentCard.word)) {
+          document.getElementById("feedback").textContent = "✅ Correct!";
+          canAdvance = true;
+          autoNextCard();
+        } else {
+          document.getElementById("feedback").textContent =
+            "❌ Not yet. You said: " + spoken + ". Try again.";
+        }
+      };
+
+      recognition.onerror = () => {
+        document.getElementById("feedback").textContent =
+          "Could not recognise the Chinese. Check the microphone and try again.";
+      };
+
+      try {
+        recognition.start();
+      } catch (error) {
+        // Recognition may already be running.
+      }
+    }
+
+    function stopRecording() {
+      isRecording = false;
+      document.getElementById("recordBtn").textContent = "🎙 Speak & Check";
+
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.stop();
+      }
+
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch (error) {}
+      }
+    }
+
+    function playRecording() {
+      const player = document.getElementById("recordingPlayer");
+      if (!player.src) {
+        alert("Record first, then play it back.");
+        return;
+      }
+      player.play();
+    }
+
+    function buildReading() {
+      const container = document.getElementById("readingText");
+      container.innerHTML = "";
+
+      const words = ["你好", "，", "谢谢", "你", "。"];
+
+      words.forEach(word => {
+        const span = document.createElement("span");
+        span.textContent = word;
+
+        if (glossDictionary[word]) {
+          span.className = "word";
+          span.onclick = event => {
+            event.stopPropagation();
+
+            if (span.dataset.open === "true") {
+              document.getElementById("glossBox").textContent =
+                "Meaning will appear here.";
+              span.dataset.open = "false";
+            } else {
+              document.getElementById("glossBox").textContent =
+                word + " = " + glossDictionary[word];
+              span.dataset.open = "true";
+            }
+          };
+        }
+
+        container.appendChild(span);
+      });
+
+      document.addEventListener("click", event => {
+        if (!event.target.classList.contains("word")) {
+          document.getElementById("glossBox").textContent =
+            "Meaning will appear here.";
+        }
+      });
+    }
+
+    loadCard();
+    buildReading();
+  </script>
 </body>
 </html>
