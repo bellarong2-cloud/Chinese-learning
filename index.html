@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chinese Learning Red</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif}
+body{background:#fdf3f3;color:#222}
+header{background:#b91c1c;color:#fff;padding:22px;text-align:center}
+nav{background:#991b1b;padding:10px;text-align:center;display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+nav button{background:transparent;color:#fff;border:1px solid #fff;padding:6px 12px;border-radius:6px;font-size:15px;cursor:pointer}
+main{max-width:860px;margin:28px auto;padding:0 18px}
+.page{display:none;background:#fff;padding:28px;border-radius:16px;box-shadow:0 6px 20px rgba(185,28,28,.12);margin-bottom:20px}
+.page.active{display:block}
+button{border:0;border-radius:9px;padding:11px 16px;margin:5px;font-size:16px;cursor:pointer;background:#b91c1c;color:#fff}
+button.sec{background:#7f1d1d}
+button.ok{background:#16a34a}
+.card{min-height:270px;border:2px solid #fecaca;border-radius:16px;padding:26px;text-align:center;cursor:pointer;background:#fffafa}
+.big{font-size:40px;font-weight:700;margin:10px 0}
+.pinyin{font-size:22px;color:#b91c1c;margin-bottom:8px}
+#feedback{min-height:28px;margin:14px 0;font-weight:700;text-align:center}
+.hint{color:#7f1d1d;font-size:14px;text-align:center;margin:10px 0;line-height:1.5}
+.word{color:#b91c1c;cursor:pointer;border-bottom:1px dashed #b91c1c;padding:2px}
+#glossBox{margin-top:18px;padding:14px;background:#fef2f2;border-radius:9px;min-height:50px;color:#7f1d1d}
+.row{text-align:center;margin-top:18px}
+.vocab-item{padding:10px;border-bottom:1px solid #fee2e2}
+</style>
+</head>
+<body>
+<header>
+<h1>Chinese Learning</h1>
+<p>A beginner-friendly website for learning Mandarin Chinese</p>
+</header>
+<nav>
+<button onclick="showPage('home')">Home</button>
+<button onclick="showPage('flashcard')">Flashcard</button>
+<button onclick="showPage('read')">Read & Gloss</button>
+<button onclick="showPage('vocab')">Vocabulary</button>
+<button onclick="showPage('about')">About</button>
+</nav>
+<main>
+<section id="home" class="page active">
+<h2>Welcome!</h2>
+<p>Choose an activity from the navigation bar.</p>
+</section>
+
+<section id="flashcard" class="page">
+<h2>Flip Flashcard</h2>
+<p class="hint">Tap the card to see Chinese. Press <strong>🎙 Speak & Check</strong>, say it clearly. The website checks automatically; you may need to repeat it.</p>
+<p id="cardProgress">Card 1 of 8</p>
+<div class="card" id="flashcardBox" onclick="flipCard()">
+<div id="cardFront">
+<div class="hint">Tap card to flip</div>
+<div class="big" id="engTxt"></div>
+</div>
+<div id="cardBack" style="display:none">
+<div class="big" id="cnTxt"></div>
+<div class="pinyin" id="pyTxt"></div>
+</div>
+</div>
+<div id="feedback"></div>
+<div class="row">
+<button class="sec" onclick="speakEng()">🔊 Speak English</button>
+<button class="sec" onclick="speakCn(currentCard.word)">🔊 说中文</button>
+<button class="ok" id="recBtn" onclick="toggleRec()">🎙 Speak & Check</button>
+<button class="sec" onclick="playRec()">▶ Play back</button>
+</div>
+<div class="row">
+<button class="sec" onclick="prevCard()">← Previous</button>
+<button onclick="nextCard()">Next →</button>
+</div>
+<audio id="player">
+</section>
+
+<section id="read" class="page">
+<h2>Read & Gloss</h2>
+<p>Tap a red underlined word.</p>
+<p id="readDisplay" style="font-size:24px;line-height:2"></p>
+<div id="glossBox">Meaning will show here.</div>
+<div class="row">
+<button class="sec" onclick="prevSent()">← Previous</button>
+<button class="sec" onclick="nextSent()">Next →</button>
+</div>
+</section>
+
+<section id="vocab" class="page">
+<h2>Vocabulary List</h2>
+<div id="vocabList"></div>
+</section>
+
+<section id="about" class="page">
+<h2>About</h2>
+<p>Red Chinese Learning: flashcards, reading, vocabulary and automatic speech checking.</p>
+</section>
+</main>
+
+<script>
+const flashcards=[
+{word:"你好",pinyin:"nǐ hǎo",english:"Hello"},
+{word:"谢谢",pinyin:"xiè xie",english:"Thank you"},
+{word:"再见",pinyin:"zài jiàn",english:"Goodbye"},
+{word:"对不起",pinyin:"duì bu qǐ",english:"Sorry"},
+{word:"没关系",pinyin:"méi guān xi",english:"It's okay"},
+{word:"早上好",pinyin:"zǎo shang hǎo",english:"Good morning"},
+{word:"晚上好",pinyin:"wǎn shang hǎo",english:"Good evening"},
+{word:"吃饭",pinyin:"chī fàn",english:"Eat / have a meal"}
+];
+const sentences=[
+{text:"你好，谢谢你。",dict:{"你好":"Hello","谢谢":"Thank you"}},
+{text:"早上好，你吃饭了吗？",dict:{"早上好":"Good morning","你":"you","吃饭":"eat / have a meal"}},
+{text:"晚上好，再见。",dict:{"晚上好":"Good evening","再见":"Goodbye"}},
+{text:"对不起，没关系。",dict:{"对不起":"Sorry","没关系":"It's okay"}},
+{text:"谢谢你，再见。",dict:{"谢谢":"Thank you","再见":"Goodbye"}},
+{text:"你好，早上好。",dict:{"你好":"Hello","早上好":"Good morning"}}
+];
+let idx=0, sentIdx=0, currentCard=flashcards[0];
+let rec=null, mr=null, stream=null, busy=false, chunks=[], finalText="";
+
+function showPage(p){
+document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));
+document.getElementById(p).classList.add("active");
+if(p==="vocab") renderVocab();
+if(p==="read") renderSentence();
+}
+function flipCard(){
+const front=document.getElementById("cardFront"), back=document.getElementById("cardBack");
+const hidden=back.style.display==="none";
+front.style.display=hidden?"none":"block";
+back.style.display=hidden?"block":"none";
+}
+function norm(s){return (s||"").replace(/[\s，。！？、,.!?]/g,"").trim()}
+function feedback(m){document.getElementById("feedback").textContent=m}
+function reset(){
+busy=false; finalText="";
+document.getElementById("recBtn").textContent="🎙 Speak & Check";
+if(rec){try{rec.onresult=null;rec.onerror=null;rec.onend=null;rec.stop()}catch(e){} rec=null}
+if(mr&&mr.state!=="inactive"){try{mr.stop()}catch(e){}}
+mr=null;
+if(stream){stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});stream=null}
+}
+function loadCard(){
+currentCard=flashcards[idx];
+document.getElementById("engTxt").textContent=currentCard.english;
+document.getElementById("cnTxt").textContent=currentCard.word;
+document.getElementById("pyTxt").textContent=currentCard.pinyin;
+document.getElementById("cardProgress").textContent=`Card ${idx+1} of ${flashcards.length}`;
+document.getElementById("cardFront").style.display="block";
+document.getElementById("cardBack").style.display="none";
+reset();
+}
+function prevCard(){idx=(idx-1+flashcards.length)%flashcards.length;loadCard()}
+function nextCard(){idx=(idx+1)%flashcards.length;loadCard()}
+function speakCn(t){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.lang="zh-CN";speechSynthesis.speak(u)}
+function speakEng(){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(currentCard.english);u.lang="en-US";speechSynthesis.speak(u)}
+async function toggleRec(){
+if(busy){reset();feedback("Stopped. Try again.");return}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){feedback("❌ No automatic speech recognition here. Use desktop Chrome/Edge over HTTPS.");return}
+try{
+reset();
+stream=await navigator.mediaDevices.getUserMedia({audio:true});
+chunks=[];
+mr=new MediaRecorder(stream);
+mr.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data)};
+mr.onstop=()=>{document.getElementById("player").src=URL.createObjectURL(new Blob(chunks))};
+mr.start();
+busy=true; finalText="";
+document.getElementById("recBtn").textContent="⏹ Stop & Check";
+feedback("🎤 Listening... say: "+currentCard.word);
+rec=new SR(); rec.lang="zh-CN"; rec.continuous=false; rec.interimResults=true;
+rec.onresult=e=>{
+let interim="";
+for(let i=e.resultIndex;i<e.results.length;i++){
+if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;
+else interim+=e.results[i][0].transcript;
+}
+const heard=norm(finalText||interim), target=norm(currentCard.word);
+feedback(`Heard: “${heard||"(nothing)"}” | target: “${target}”`);
+if(heard&&(heard===target||heard.includes(target)||target.includes(heard))){
+feedback(`✅ Correct! Heard “${heard}”.`);
+setTimeout(()=>{reset();nextCard()},1400);
+}else{feedback(`❌ Heard “${heard||"nothing"}”, target “${target}”. Try again.`)}
+};
+rec.onerror=e=>{
+const msg={
+"no-speech":"Could not hear Chinese speech. Press Speak & Check again and speak clearly.",
+"not-allowed":"Microphone blocked. Allow it.",
+"service-not-allowed":"Automatic recognition service blocked. Use desktop Chrome.",
+"network":"Network error for speech service."
+}[e.error]||("Recognition error: "+e.error);
+feedback("❌ "+msg);
+};
+rec.onend=()=>setTimeout(reset,250);
+rec.start();
+}catch(err){reset();feedback("❌ Mic failed: "+err.message)}
+}
+function playRec(){if(document.getElementById("player").src)document.getElementById("player").play();else feedback("Record first.")}
+function renderSentence(){
+const item=sentences[sentIdx], box=document.getElementById("readDisplay");
+box.innerHTML="";
+let i=0;
+while(i<item.text.length){
+let hit=null;
+for(let l=4;l>=1;l--){
+const piece=item.text.slice(i,i+l);
+if(item.dict[piece]){hit=piece;break}
+}
+if(hit){
+const s=document.createElement("span");
+s.className="word"; s.textContent=hit;
+s.onclick=()=>document.getElementById("glossBox").textContent=`${hit} = ${item.dict[hit]}`;
+box.appendChild(s); i+=hit.length;
+}else{box.appendChild(document.createTextNode(item.text[i]));i++}
+}
+}
+function prevSent(){sentIdx=(sentIdx-1+sentences.length)%sentences.length;renderSentence()}
+function nextSent(){sentIdx=(sentIdx+1)%sentences.length;renderSentence()}
+function renderVocab(){
+document.getElementById("vocabList").innerHTML=flashcards.map(c=>`<div class="vocab-item"><strong>${c.word}</strong> 【${c.pinyin}】 — ${c.english}</div>`).join("");
+}
+loadCard(); renderSentence();
+</script>
+</body>
+</html>
