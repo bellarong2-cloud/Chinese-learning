@@ -30,7 +30,6 @@ button:disabled{opacity:0.5;cursor:not-allowed;}
 #glossBox{margin-top:18px;padding:14px;background:#f1f5f9;border-radius:9px;min-height:50px;}
 .bottom-nav{text-align:center;margin-top:18px;}
 .vocab-item{padding:10px;border-bottom:1px solid #eee;}
-.manual{margin-top:8px;}
 </style>
 </head>
 <body>
@@ -73,10 +72,6 @@ button:disabled{opacity:0.5;cursor:not-allowed;}
 <button class="sec" onclick="speakCn(currentCard.word)">🔊 说中文</button>
 <button class="success" id="recBtn" onclick="toggleRec()">🎙 Speak & Check</button>
 <button class="sec" onclick="playRec()">▶ Play back my recording</button>
-</div>
-<div class="bottom-nav manual">
-<button class="success" onclick="manualCorrect()">✅ I said it</button>
-<button class="sec" onclick="manualWrong()">❌ Not yet</button>
 </div>
 <div class="bottom-nav" style="margin-top:12px;">
 <button class="sec" onclick="prevCard()">← Previous card</button>
@@ -136,10 +131,8 @@ let sentIdx = 0;
 let mediaRecorder = null;
 let recordedChunks = [];
 let recognition = null;
-let micStream = null;
-let busy = false;
+let isRecording = false;
 let finalTranscript = "";
-let manualMode = false;
 
 function showPage(pid){
   document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
@@ -160,37 +153,6 @@ function showFeedback(msg) {
   document.getElementById("feedback").textContent = msg;
 }
 
-function setButtonListening(on){
-  document.getElementById("recBtn").textContent = on ? "⏹ Stop & Check" : "🎙 Speak & Check";
-}
-
-function fullReset(){
-  busy = false;
-  manualMode = false;
-  finalTranscript = "";
-  setButtonListening(false);
-
-  if (recognition) {
-    try {
-      recognition.onresult = null;
-      recognition.onerror = null;
-      recognition.onend = null;
-      recognition.stop();
-    } catch(e) {}
-    recognition = null;
-  }
-
-  if (mediaRecorder && mediaRecorder.state !== "inactive") {
-    try { mediaRecorder.stop(); } catch(e) {}
-  }
-  mediaRecorder = null;
-
-  if (micStream) {
-    micStream.getTracks().forEach(t => { try { t.stop(); } catch(e) {} });
-    micStream = null;
-  }
-}
-
 function loadCard(){
   currentCard = flashcards[currentIndex];
   document.getElementById("engTxt").textContent = currentCard.english;
@@ -199,7 +161,8 @@ function loadCard(){
   document.getElementById("cardProgress").textContent = `Card ${currentIndex+1} of ${flashcards.length}`;
   document.getElementById("flashcardBox").classList.remove("flipped");
   canAdvance = false;
-  fullReset();
+  finalTranscript = "";
+  stopEverything();
 }
 
 function prevCard(){
@@ -227,47 +190,44 @@ function speakEng(){
 }
 
 async function toggleRec(){
-  if (busy) {
-    fullReset();
-    showFeedback("Stopped. Press Speak & Check again.");
+  if (isRecording) {
+    stopEverything();
     return;
   }
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    showFeedback("❌ This browser has NO SpeechRecognition. Open in Chrome/Edge over HTTPS. You can still use I said it / Not yet.");
+    showFeedback("❌ This browser has NO SpeechRecognition. Open in Chrome/Edge over HTTPS.");
     return;
   }
 
   try {
-    fullReset();
-    micStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true }
     });
 
     recordedChunks = [];
     const canWebm = MediaRecorder.isTypeSupported("audio/webm");
     mediaRecorder = canWebm
-      ? new MediaRecorder(micStream, { mimeType: "audio/webm" })
-      : new MediaRecorder(micStream);
+      ? new MediaRecorder(stream, { mimeType: "audio/webm" })
+      : new MediaRecorder(stream);
 
     mediaRecorder.ondataavailable = e => {
       if (e.data && e.data.size > 0) recordedChunks.push(e.data);
     };
 
     mediaRecorder.onstop = () => {
-      try {
-        const type = mediaRecorder.mimeType || "audio/webm";
-        const blob = new Blob(recordedChunks, { type });
-        document.getElementById("recPlayer").src = URL.createObjectURL(blob);
-      } catch(e) {}
+      const type = mediaRecorder.mimeType || "audio/webm";
+      const blob = new Blob(recordedChunks, { type });
+      document.getElementById("recPlayer").src = URL.createObjectURL(blob);
+      stream.getTracks().forEach(t => t.stop());
     };
 
     mediaRecorder.start();
-    busy = true;
+    isRecording = true;
     finalTranscript = "";
-    setButtonListening(true);
-    showFeedback("🎤 Starting... say: " + currentCard.word);
+    document.getElementById("recBtn").textContent = "⏹ Stop & Check";
+    showFeedback("Listening… say: " + currentCard.word);
 
     recognition = new SR();
     recognition.lang = "zh-CN";
@@ -276,73 +236,81 @@ async function toggleRec(){
     recognition.maxAlternatives = 5;
 
     recognition.onstart = () => {
-      showFeedback("🎤 Listening... say: " + currentCard.word);
+      showFeedback("🎤 Recognising… say: " + currentCard.word);
     };
 
     recognition.onresult = event => {
       let interim = "";
+
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
-        if (result.isFinal) finalTranscript += result[0].transcript;
-        else interim += result[0].transcript;
+        if (result.isFinal) {
+          finalTranscript += result[0].transcript;
+        } else {
+          interim += result[0].transcript;
+        }
       }
 
       const heard = normalizeText(finalTranscript || interim);
       const target = normalizeText(currentCard.word);
+
       showFeedback(`Heard: “${heard || "(nothing)"}” | target: “${target}”`);
 
       const ok = heard.length > 0 && (heard === target || heard.includes(target) || target.includes(heard));
+
       if (ok) {
         showFeedback(`✅ Correct! Heard “${heard}”.`);
         canAdvance = true;
         setTimeout(() => {
-          fullReset();
+          stopEverything();
           nextCardManual();
         }, 1400);
+      } else if (heard.length > 0) {
+        showFeedback(`❌ Heard “${heard}”, target “${target}”. Try again.`);
       }
     };
 
     recognition.onerror = event => {
       const map = {
-        "no-speech": "Could not hear Chinese speech. Press Speak & Check again and speak clearly.",
+        "no-speech": "No speech detected. Speak louder/closer.",
         "audio-capture": "Microphone not found or blocked.",
         "not-allowed": "Microphone/recognition blocked. Allow it in Chrome.",
-        "service-not-allowed": "Recognition service blocked. Try desktop Chrome, or use I said it.",
+        "service-not-allowed": "Recognition service blocked (often in Safari/in-app browser).",
         "network": "Network error: speech service unavailable.",
         "language-not-supported": "Chinese recognition not supported here.",
         "aborted": "Stopped."
       };
       showFeedback("❌ " + (map[event.error] || ("Recognition error: " + event.error)));
-      manualMode = true;
     };
 
     recognition.onend = () => {
-      setTimeout(() => {
-        fullReset();
-        if (!manualMode && !canAdvance) {
-          showFeedback("Could not hear Chinese speech. Press Speak & Check again and speak clearly.");
-        }
-      }, 250);
+      if (isRecording) {
+        setTimeout(() => {
+          if (mediaRecorder && mediaRecorder.state !== "inactive") {
+            mediaRecorder.stop();
+          }
+          isRecording = false;
+          document.getElementById("recBtn").textContent = "🎙 Speak & Check";
+        }, 300);
+      }
     };
 
     recognition.start();
   } catch (err) {
-    fullReset();
-    showFeedback("❌ Mic failed: " + err.message + " — check microphone permission.");
+    showFeedback("❌ Mic failed: " + err.message);
   }
 }
 
-function manualCorrect(){
-  canAdvance = true;
-  showFeedback("✅ Correct (self-checked).");
-  setTimeout(() => {
-    fullReset();
-    nextCardManual();
-  }, 1200);
-}
+function stopEverything(){
+  isRecording = false;
+  document.getElementById("recBtn").textContent = "🎙 Speak & Check";
 
-function manualWrong(){
-  showFeedback("❌ Not yet. Listen again and retry.");
+  if (recognition) {
+    try { recognition.stop(); } catch (e) {}
+  }
+  if (mediaRecorder && mediaRecorder.state !== "inactive") {
+    try { mediaRecorder.stop(); } catch (e) {}
+  }
 }
 
 function playRec(){
